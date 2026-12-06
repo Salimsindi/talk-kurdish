@@ -475,7 +475,7 @@ textarea:focus{border-color:#818cf8;box-shadow:0 0 0 3px rgba(129,140,248,.18);b
         <div class="rmain"><div class="rl">Admin Panel</div><div class="rv">Only visible to you</div></div></div>
       <div class="sec-title">About</div>
       <div class="row"><div class="ric"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 15h-2v-6h2zm0-8h-2V7h2z" fill="currentColor"/></svg></div>
-        <div class="rmain"><div class="rl">Kurdish Talk</div><div class="rv">v1.1 · Random voice chat</div></div></div>
+        <div class="rmain"><div class="rl">Kurdish Talk</div><div class="rv">v1.2 · Random voice chat</div></div></div>
       <div class="sm mut" style="margin-top:18px;line-height:1.7">
         Kurdish Talk connects you with a random person for a private voice conversation.
         Be respectful — inappropriate behavior may result in removal.
@@ -595,15 +595,27 @@ const MATCHMAKING_FN = null;
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-  { urls: 'stun:stun2.l.google.com:19302' },
-  // Free public TURN relay (Metered Open Relay) — makes calls work across
-  // mobile networks & strict NATs. For production, get your own free account
-  // at metered.ca and replace with your credentials.
-  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+  { urls: 'stun:stun.relay.metered.ca:80' },
+  {
+    urls: 'turn:global.relay.metered.ca:80',
+    username: '3dcdab4a2b69d33ab7dbcc71',
+    credential: 'L9hHWuDHl0FAki4p'
+  },
+  {
+    urls: 'turn:global.relay.metered.ca:80?transport=tcp',
+    username: '3dcdab4a2b69d33ab7dbcc71',
+    credential: 'L9hHWuDHl0FAki4p'
+  },
+  {
+    urls: 'turn:global.relay.metered.ca:443',
+    username: '3dcdab4a2b69d33ab7dbcc71',
+    credential: 'L9hHWuDHl0FAki4p'
+  },
+  {
+    urls: 'turns:global.relay.metered.ca:443?transport=tcp',
+    username: '3dcdab4a2b69d33ab7dbcc71',
+    credential: 'L9hHWuDHl0FAki4p'
+  }
 ];
 
 /* ---------------- state ---------------- */
@@ -626,6 +638,7 @@ let queueWaitInt = null;
 let lastMatchReq = 0;
 
 const $ = id => document.getElementById(id);
+console.log('[KT] Kurdish Talk v1.2 loaded');
 const esc = s => String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function toast(msg, ms=2600){
@@ -980,11 +993,19 @@ async function cancelFinding(){
 function setupPeer(){
   pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 10 });
   localStream.getTracks().forEach(t=>pc.addTrack(t, localStream));
+  window.__ktIceTypes = {};
   pc.onicecandidate = e=>{
-    console.log('[KT] ice candidate', e.candidate? 'found' : 'end');
+    if(e.candidate){
+      const t = (e.candidate.candidate.match(/typ (\w+)/)||[])[1] || '?';
+      window.__ktIceTypes[t] = (window.__ktIceTypes[t]||0)+1;
+      console.log('[KT] ice candidate:', t);
+    } else {
+      console.log('[KT] ice gathering complete — candidates:', JSON.stringify(window.__ktIceTypes));
+    }
     if(!e.candidate || !roomId) return;
-    rtdb.ref(`rooms/${roomId}/signal/${currentUser.uid}/ice`).push(c.toJSON?c.toJSON():JSON.parse(JSON.stringify(c)));
+    rtdb.ref(`rooms/${roomId}/signal/${currentUser.uid}/ice`).push(e.candidate.toJSON?e.candidate.toJSON():JSON.parse(JSON.stringify(e.candidate)));
   };
+  pc.onicegatheringstatechange = ()=>{ console.log('[KT] iceGatheringState:', pc.iceGatheringState); };
   pc.ontrack = e=>{
     console.log('[KT] remote track received', e.track.kind);
     const el = $('remoteAudio');
@@ -1039,21 +1060,23 @@ function attachSignalListeners(){
         lastRestartTs = v.restart;
         setTimeout(doIceRestart, 300);
       }
-      if (v.offer && !sigGotOffer){
-        sigGotOffer = true;
-        console.log('[KT] offer received from partner');
+      if (v.offer && v.offerId && v.offerId !== lastOfferId){
+        lastOfferId = v.offerId;
+        console.log('[KT] offer received from partner, id', v.offerId);
         $('call-note').textContent = 'Connecting audio…';
+        $('partner-wait').style.display='none';
         await pc.setRemoteDescription(new RTCSessionDescription({type:'offer', sdp:v.offer}));
         for(const c of pendingIceList) await safeAddIce(c);
         pendingIceList.length = 0;
         const ans = await pc.createAnswer();
         await pc.setLocalDescription(ans);
-        await rtdb.ref(minePath+'/answer').set(ans.sdp);
+        await rtdb.ref(minePath).update({answer: ans.sdp, answerId: Date.now()});
       }
-      if (v.answer && !sigGotAnswer){
-        sigGotAnswer = true;
-        console.log('[KT] answer received from partner');
+      if (v.answer && v.answerId && v.answerId !== lastAnswerId){
+        lastAnswerId = v.answerId;
+        console.log('[KT] answer received from partner, id', v.answerId);
         $('call-note').textContent = 'Securing connection…';
+        $('partner-wait').style.display='none';
         await pc.setRemoteDescription(new RTCSessionDescription({type:'answer', sdp:v.answer}));
         for(const c of pendingIceList) await safeAddIce(c);
         pendingIceList.length = 0;
@@ -1080,7 +1103,7 @@ function attachSignalListeners(){
 
 }
 let offerSent=false;
-let sigGotOffer=false, sigGotAnswer=false, lastRestartTs=0, pendingIceList=[];
+let lastOfferId=0, lastAnswerId=0, lastRestartTs=0, pendingIceList=[];
 function markReady(){
   rtdb.ref(sigPath(currentUser.uid)+'/ready').set(true).catch(()=>{});
 }
@@ -1095,7 +1118,8 @@ async function makeOffer(){
     $('call-note').textContent = 'Starting call…';
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    await rtdb.ref(sigPath(currentUser.uid)+'/offer').set(offer.sdp);
+    const oid = Date.now();
+    await rtdb.ref(sigPath(currentUser.uid)).update({offer: offer.sdp, offerId: oid});
     markReady();
   }catch(e){ console.error(e); toast('Failed to start call — try NEXT.'); }
 }
@@ -1104,8 +1128,7 @@ async function makeOffer(){
 let lastIceRestart = 0;
 function requestIceRestart(){
   if(!inCall || !roomId || !pc || leaving) return;
-  // reset own negotiation flags so a fresh offer/answer is accepted
-  sigGotOffer=false; sigGotAnswer=false; pendingIceList=[]; offerSent=false;
+  pendingIceList=[]; offerSent=false;
   // tell partner (caller will see this and re-offer)
   rtdb.ref(sigPath(currentUser.uid)+'/restart').set(Date.now()).catch(()=>{});
   console.log('[KT] ICE restart requested');
@@ -1116,7 +1139,7 @@ function doIceRestart(){
   if(Date.now()-lastIceRestart < 8000) return;   // rate-limit restarts
   lastIceRestart = Date.now();
   if(!isCaller) return;                          // only caller re-offers
-  sigGotAnswer=false; offerSent=false;
+  offerSent=false;
   console.log('[KT] ICE restart — re-offering');
   $('call-note').textContent='Reconnecting…';
   makeOffer();
@@ -1125,7 +1148,7 @@ function doIceRestart(){
 async function enterRoom(rid, partner){
   roomId = rid; partnerUid = partner; offerSent=false; inCall=true; leaving=false;
   roomJoinedAt = Date.now();
-  sigGotOffer=false; sigGotAnswer=false; pendingIceList=[]; lastRestartTs=0; lastIceRestart=0;
+  lastOfferId=0; lastAnswerId=0; lastRestartTs=0; lastIceRestart=0;
   isCaller = currentUser.uid < partnerUid;
   showScreen('screen-call');
   setCallStatus('connecting');
