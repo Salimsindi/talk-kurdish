@@ -12,6 +12,23 @@
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 html{color-scheme:dark}
+button{user-select:none;-webkit-user-select:none}
+.bg-live{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.bg-live i{position:absolute;border-radius:50%;opacity:.45;
+  background:radial-gradient(circle,rgba(124,58,237,.4),transparent 62%);
+  animation:blob 20s ease-in-out infinite}
+.bg-live i:nth-child(2){background:radial-gradient(circle,rgba(56,189,248,.35),transparent 62%);
+  width:42vmax;height:42vmax;bottom:-12%;right:-12%;animation-delay:-7s;animation-duration:26s}
+.bg-live i:nth-child(3){background:radial-gradient(circle,rgba(244,114,182,.3),transparent 62%);
+  width:32vmax;height:32vmax;top:38%;left:52%;animation-delay:-13s;animation-duration:32s}
+.bg-live i:first-child{width:46vmax;height:46vmax;top:-14%;left:-12%}
+@keyframes blob{
+  0%,100%{transform:translate(0,0) scale(1)}
+  33%{transform:translate(6vmax,-5vmax) scale(1.18)}
+  66%{transform:translate(-5vmax,6vmax) scale(.88)}
+}
+body.reduce-motion .bg-live i{animation:none;opacity:.25}
+body.reduce-motion #splash .splash-logo,body.reduce-motion #splash .splash-ring,body.reduce-motion #splash .particle{animation:none!important}
 :root{
   --bg:#07070d; --bg2:#0d0d17; --card:rgba(255,255,255,.045);
   --stroke:rgba(255,255,255,.09); --txt:#f2f2fa; --mut:#8b8ba3;
@@ -179,6 +196,40 @@ h1,h2,h3,.brand{font-family:'Sora',sans-serif}
 .ctl .cbtn.on{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.35);color:#6ee7b7}
 .ctl.end .cbtn{width:66px;height:66px;background:linear-gradient(135deg,#ef4444,#b91c1c);border:0;color:#fff;box-shadow:0 8px 26px rgba(239,68,68,.5)}
 .ctl.next .cbtn{background:var(--grad);border:0;color:#fff;box-shadow:0 8px 26px rgba(99,102,241,.45)}
+/* ---------- IN-CALL CHAT ---------- */
+.call-chat{position:fixed;left:50%;transform:translateX(-50%) translateY(12px);bottom:calc(128px + env(safe-area-inset-bottom));
+  width:min(92vw,400px);max-height:52dvh;display:flex;flex-direction:column;z-index:60;
+  background:rgba(13,13,24,.92);border:1px solid var(--stroke);border-radius:20px;
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 18px 50px rgba(0,0,0,.55);
+  opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;overflow:hidden}
+.call-chat.open{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}
+.chat-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;
+  border-bottom:1px solid var(--stroke);font:700 13px 'Sora';color:var(--mut);text-transform:uppercase;letter-spacing:.8px}
+.chat-head button{background:none;border:0;color:var(--mut);font-size:18px;cursor:pointer;padding:4px}
+.chat-msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:9px;min-height:120px;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none}
+.chat-msgs::-webkit-scrollbar{display:none}
+.msg{max-width:80%;padding:9px 13px;border-radius:16px;font-size:13.5px;line-height:1.5;word-break:break-word;
+  animation:msgin .25s ease}
+@keyframes msgin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.msg.me{align-self:flex-end;background:var(--grad);color:#fff;border-bottom-right-radius:5px}
+.msg.them{align-self:flex-start;background:rgba(255,255,255,.07);border:1px solid var(--stroke);color:#e6e6f2;border-bottom-left-radius:5px}
+.msg .who{display:block;font-size:10px;font-weight:700;color:rgba(255,255,255,.65);margin-bottom:3px;text-transform:uppercase;letter-spacing:.5px}
+.msg.them .who{color:#a5b4fc}
+.msg .t{display:block;font-size:10px;opacity:.55;margin-top:4px;text-align:right}
+.chat-empty{color:var(--mut);font-size:12.5px;text-align:center;margin:auto;padding:20px}
+.chat-input{display:flex;gap:8px;padding:11px 12px;border-top:1px solid var(--stroke)}
+.chat-input input{flex:1;min-width:0;background:rgba(255,255,255,.06);border:1px solid var(--stroke);border-radius:12px;
+  padding:11px 13px;color:var(--txt);font:500 13.5px 'Inter';outline:none;transition:.2s}
+.chat-input input:focus{border-color:#818cf8}
+.chat-input button{border:0;border-radius:12px;background:var(--grad);color:#fff;font:700 13px 'Sora';
+  padding:0 16px;cursor:pointer;box-shadow:0 4px 14px rgba(99,102,241,.4);transition:.2s;flex:none}
+.chat-input button:active{transform:scale(.94)}
+.ctl .chatdot{position:absolute;top:6px;right:6px;width:10px;height:10px;border-radius:50%;
+  background:var(--bad);box-shadow:0 0 8px var(--bad);display:none}
+.ctl .chatdot.on{display:block;animation:pulse 1.4s infinite}
+.ctl .cbtn{position:relative}
+
 .call-controls .cbtn:active{transform:scale(.92)}
 .partner-wait{font-size:13px;color:var(--mut);margin-top:10px;display:none}
 
@@ -216,6 +267,9 @@ h1,h2,h3,.brand{font-family:'Sora',sans-serif}
 .row .rl{font:600 14px 'Inter'}
 .row .rv{color:var(--mut);font-size:12.5px;max-width:100%;text-align:right;word-break:break-word;flex-shrink:1}
 @media(max-width:380px){
+  .call-controls{gap:10px}
+  .ctl .cbtn{width:52px;height:52px}
+  .ctl.end .cbtn,.ctl.next .cbtn{width:58px;height:58px}
   .row{padding:12px;gap:10px}
   .row .rl{font-size:13px}
   .row .rv{font-size:11.5px}
@@ -330,6 +384,9 @@ textarea:focus{border-color:#818cf8;box-shadow:0 0 0 3px rgba(129,140,248,.18);b
 </head>
 <body>
 <div id="app">
+
+  <!-- live animated background blobs -->
+  <div class="bg-live"><i></i><i></i><i></i></div>
 
   <!-- ============ SPLASH / INTRO ============ -->
   <div id="splash">
@@ -460,7 +517,19 @@ textarea:focus{border-color:#818cf8;box-shadow:0 0 0 3px rgba(129,140,248,.18);b
         <div class="call-note" id="call-note">Say hello!</div>
         <div class="partner-wait" id="partner-wait">Waiting for the other person…</div>
       </div>
+      <div class="call-chat" id="call-chat">
+        <div class="chat-head"><span>Chat</span><button onclick="toggleChat()">✕</button></div>
+        <div class="chat-msgs" id="chat-msgs"><div class="chat-empty">No messages yet — say hi!</div></div>
+        <div class="chat-input">
+          <input id="chat-input" maxlength="300" placeholder="Type a message…" autocomplete="off">
+          <button onclick="sendChatMsg()">Send</button>
+        </div>
+      </div>
       <div class="call-controls">
+        <button class="ctl" onclick="toggleChat()">
+          <span class="cbtn"><span class="chatdot" id="chat-dot"></span><svg viewBox="0 0 24 24" fill="none"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
+          <span>Chat</span>
+        </button>
         <button class="ctl" id="mute-btn" onclick="toggleMute()">
           <span class="cbtn"><svg viewBox="0 0 24 24" fill="none" id="mute-ico"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3z" stroke="currentColor" stroke-width="2"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
           <span>Mute</span>
@@ -1215,6 +1284,8 @@ async function enterRoom(rid, partner){
   roomId = rid; partnerUid = partner; offerSent=false; inCall=true; leaving=false;
   roomJoinedAt = Date.now();
   lastOfferId=0; lastAnswerId=0; lastRestartTs=0; lastIceRestart=0;
+  chatAttached=false;
+  const cp=$('call-chat'); if(cp) cp.classList.remove('open');
   isCaller = currentUser.uid < partnerUid;
   showScreen('screen-call');
   setCallStatus('connecting');
@@ -1232,6 +1303,7 @@ async function enterRoom(rid, partner){
 
   setupPeer();
   attachSignalListeners();
+  attachChat();
 
   // watch partner presence → if they drop, notify
   const presRef = rtdb.ref('presence/'+partnerUid);
@@ -1386,6 +1458,61 @@ function startRemoteAnalysis(stream){
     src.connect(analyser);
   }catch(e){}
 }
+
+/* ---------------- IN-CALL TEXT CHAT ---------------- */
+let chatAttached = false;
+function toggleChat(){
+  const p = $('call-chat');
+  if(!p || !inCall) return;
+  const open = p.classList.toggle('open');
+  if(open){ $('chat-dot').classList.remove('on'); scrollChatBottom(); }
+}
+function scrollChatBottom(){
+  const m = $('chat-msgs'); if(m) m.scrollTop = m.scrollHeight;
+}
+function chatName(uid){
+  if(uid===currentUser.uid) return (profile&&profile.displayName)||'Me';
+  return (partnerProfile&&partnerProfile.displayName)||'Partner';
+}
+function appendChatMsg(m){
+  const box = $('chat-msgs'); if(!box) return;
+  const empty = box.querySelector('.chat-empty'); if(empty) empty.remove();
+  const mine = m.uid===currentUser.uid;
+  const d = document.createElement('div');
+  d.className = 'msg '+(mine?'me':'them');
+  const t = m.ts ? new Date(m.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) : '';
+  d.innerHTML = `<span class="who">${esc(chatName(m.uid))}</span>${esc(m.text||'')}<span class="t">${t}</span>`;
+  box.appendChild(d);
+  scrollChatBottom();
+  if(!mine && !$('call-chat').classList.contains('open')) $('chat-dot').classList.add('on');
+}
+async function sendChatMsg(){
+  const inp = $('chat-input'); if(!inp) return;
+  const t = inp.value.trim();
+  if(!t || !roomId) return;
+  inp.value='';
+  try{
+    await rtdb.ref(`rooms/${roomId}/chat`).push({
+      uid: currentUser.uid,
+      name: (profile&&profile.displayName)||'Me',
+      text: t.slice(0,300),
+      ts: Date.now()
+    });
+  }catch(e){ toast('Message failed to send'); }
+}
+function attachChat(){
+  if(chatAttached || !roomId) return;
+  chatAttached = true;
+  $('chat-msgs').innerHTML = '<div class="chat-empty">No messages yet — say hi!</div>';
+  $('chat-dot').classList.remove('on');
+  rtdb.ref(`rooms/${roomId}/chat`).on('child_added', snap=>{
+    const m = snap.val(); if(m && m.text) appendChatMsg(m);
+  });
+  sigUnsubs.push(()=>{ try{ rtdb.ref(`rooms/${roomId}/chat`).off(); }catch(e){} });
+}
+document.addEventListener('keydown', e=>{
+  if(e.key==='Enter' && e.target && e.target.id==='chat-input') sendChatMsg();
+});
 
 /* ---------------- LEAVE / NEXT ---------------- */
 async function leaveCall(silent){
