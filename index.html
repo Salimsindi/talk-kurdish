@@ -195,6 +195,12 @@ html[dir="rtl"] input,html[dir="rtl"] textarea,html[dir="rtl"] select{font-famil
 .gender-badge{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;
   padding:0 7px;border-radius:99px;font-size:13px;font-weight:800;color:#0b0b14;
   background:linear-gradient(135deg,#7c3aed,#38bdf8);vertical-align:middle;margin-inline-start:6px}
+.call-gender-vs{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;
+  font:600 13px 'Inter';color:var(--mut);margin-top:5px}
+.call-gender-vs .gg{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;
+  padding:0 6px;border-radius:99px;font-size:12px;font-weight:800;color:#0b0b14;
+  background:linear-gradient(135deg,#7c3aed,#38bdf8)}
+.call-gender-vs .gg-vs{font:800 10px 'Sora';letter-spacing:1.5px;color:#a78bfa}
 .vip-soon{display:inline-block;margin-top:14px;padding:7px 22px;border-radius:99px;font:800 12px 'Sora';letter-spacing:2.5px;
   color:#fbbf24;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.4);
   box-shadow:0 0 20px rgba(251,191,36,.15)}
@@ -560,6 +566,7 @@ textarea:focus{border-color:#818cf8;box-shadow:0 0 0 3px rgba(129,140,248,.18);b
         <div class="avatar-big" id="call-avatar">?</div>
         <div>
           <div class="call-name" id="call-name">… <span class="gender-badge" id="call-gender" style="display:none"></span></div>
+          <div class="call-gender-vs" id="call-gender-vs" style="display:none"></div>
           <div class="call-timer" id="call-timer">00:00</div>
         </div>
         <div class="vu-meter" id="vu-meter"></div>
@@ -904,6 +911,7 @@ const KU = {
   '♂ Male':'♂ نێر',
   '♀ Female':'♀ مێ',
   'Please select your gender':'تکایە ڕەگەزەکەت هەڵبژێرە',
+  'You':'تۆ',
   'Coming Soon':'بەم زووانە',
   'Go VIP':'ببە VIP',
   'Coming soon':'بەم زووانە',
@@ -1706,14 +1714,23 @@ async function enterRoom(rid, partner){
   $('call-name').textContent = partnerProfile.displayName || 'Someone';
   $('call-avatar').innerHTML = avatarHTML(partnerProfile);
   $('call-avatar').classList.remove('speaking');
-  // partner gender badge
-  const gb=$('call-gender');
-  if(gb){ gb.style.display='none'; gb.textContent='';
-    rtdb.ref('mm/gender/'+partnerUid).once('value').then(s=>{
-      const g=s.val();
-      if(g&&(g==='male'||g==='female')&&inCall){ gb.textContent=g==='male'?'♂':'♀'; gb.style.display='inline-flex'; }
-    }).catch(()=>{});
-  }
+  // gender badges — mine vs partner's, refreshed every call
+  const gb=$('call-gender'), vs=$('call-gender-vs');
+  if(gb){ gb.style.display='none'; gb.textContent=''; }
+  if(vs){ vs.style.display='none'; vs.innerHTML=''; }
+  await loadGender();
+  const gsym = g => g==='male'?'♂':g==='female'?'♀':'';
+  rtdb.ref('mm/gender/'+partnerUid).once('value').then(s=>{
+    if(!inCall) return;
+    const pg=s.val();
+    const pt=(pg==='male'||pg==='female')?gsym(pg):'';
+    const me=gsym(myGender);
+    if(gb){ gb.style.display=pt?'inline-flex':'none'; gb.textContent=pt; }
+    if(vs&&(me||pt)){
+      vs.innerHTML=`<span class="gg">${me}</span> ${tt('You')} <span class="gg-vs">VS</span> <span class="gg">${pt}</span> ${esc(partnerProfile.displayName||'')}`;
+      vs.style.display='flex';
+    }
+  }).catch(()=>{});
 
   setupPeer();
   attachSignalListeners();
