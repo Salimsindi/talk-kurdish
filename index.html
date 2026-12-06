@@ -846,7 +846,17 @@ const ICE_SERVERS = [
     credential: 'L9hHWuDHl0FAki4p'
   },
   {
+    urls: 'turn:global.relay.metered.ca:443?transport=tcp',
+    username: '3dcdab4a2b69d33ab7dbcc71',
+    credential: 'L9hHWuDHl0FAki4p'
+  },
+  {
     urls: 'turns:global.relay.metered.ca:443?transport=tcp',
+    username: '3dcdab4a2b69d33ab7dbcc71',
+    credential: 'L9hHWuDHl0FAki4p'
+  },
+  {
+    urls: 'turns:global.relay.metered.ca:5349?transport=tcp',
     username: '3dcdab4a2b69d33ab7dbcc71',
     credential: 'L9hHWuDHl0FAki4p'
   }
@@ -1781,17 +1791,19 @@ async function enterRoom(rid, partner){
   startStatsMonitor();
   startVuMeter();
 
-  // watchdog: if not connected within 20s, tell the user
+  // watchdog: if not connected within 15s, restart ICE automatically
   setTimeout(()=>{
     if(inCall && pc && pc.connectionState!=='connected'){
-      toast('Still connecting… if this takes too long, try NEXT.');
+      toast('Still connecting… retrying automatically…');
+      requestIceRestart();
     }
-  }, 20000);
+  }, 15000);
   setTimeout(()=>{
     if(inCall && pc && pc.connectionState!=='connected'){
       toast('Connection is slow — try NEXT or check your internet.');
+      requestIceRestart();
     }
-  }, 45000);
+  }, 35000);
 }
 
 /* ---------------- CALL CONTROLS ---------------- */
