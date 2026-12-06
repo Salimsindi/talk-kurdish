@@ -493,6 +493,12 @@ textarea:focus{border-color:#818cf8;box-shadow:0 0 0 3px rgba(129,140,248,.18);b
       </div>
       <div class="card">
         <div class="field"><label>Display name</label><input id="uname-input" maxlength="20" placeholder="e.g. Dilan"></div>
+        <div class="field"><label>Gender</label>
+          <div class="lang-switch">
+            <button type="button" class="lang-opt" id="u-male" onclick="pickSignupGender('male')">♂ Male</button>
+            <button type="button" class="lang-opt" id="u-female" onclick="pickSignupGender('female')">♀ Female</button>
+          </div>
+        </div>
         <button class="btn" id="uname-btn" onclick="saveUsername()">Continue</button>
       </div>
     </div>
@@ -895,6 +901,9 @@ const KU = {
   'Male':'نێر',
   'Female':'مێ',
   'Not set':'نەدانراوە',
+  '♂ Male':'♂ نێر',
+  '♀ Female':'♀ مێ',
+  'Please select your gender':'تکایە ڕەگەزەکەت هەڵبژێرە',
   'Coming Soon':'بەم زووانە',
   'Go VIP':'ببە VIP',
   'Coming soon':'بەم زووانە',
@@ -1238,6 +1247,7 @@ async function ensureProfile(user){
 async function saveUsername(){
   const name = $('uname-input').value.trim();
   if (name.length < 2) { toast('Please enter at least 2 characters'); return; }
+  if (!pendingGender) { toast(tt('Please select your gender')); return; }
   setLoading($('uname-btn'), true, 'Saving…');
   const u = auth.currentUser;
   try{
@@ -1251,6 +1261,10 @@ async function saveUsername(){
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     });
     profile = { displayName:name, photoURL:u.photoURL||'', onlineStatus:true };
+    myGender = pendingGender;
+    try{ await rtdb.ref('mm/gender/'+u.uid).set(myGender); }catch(e){}
+    try{ await db.collection('users').doc(u.uid).set({gender:myGender},{merge:true}); }catch(e){}
+    updateGenderUI();
     afterLogin();
   }catch(e){ toast('Could not save profile: '+e.message); setLoading($('uname-btn'),false); }
 }
@@ -1303,6 +1317,13 @@ async function setGender(g){
   myGender=g; updateGenderUI();
   try{ await rtdb.ref('mm/gender/'+currentUser.uid).set(g); }catch(e){}
   try{ await db.collection('users').doc(currentUser.uid).set({gender:g},{merge:true}); }catch(e){}
+}
+let pendingGender=null;
+function pickSignupGender(g){
+  pendingGender=g;
+  const m=$('u-male'), f=$('u-female');
+  if(m) m.classList.toggle('on', g==='male');
+  if(f) f.classList.toggle('on', g==='female');
 }
 async function loadGender(){
   if(!currentUser) return;
