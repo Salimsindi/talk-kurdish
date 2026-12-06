@@ -595,9 +595,14 @@ const MATCHMAKING_FN = null;
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' }
-  // TODO: add your TURN server here for best mobile connectivity:
-  // { urls: 'turn:your-turn.example.com:3478', username: 'USER', credential: 'PASS' }
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
+  // Free public TURN relay (Metered Open Relay) — makes calls work across
+  // mobile networks & strict NATs. For production, get your own free account
+  // at metered.ca and replace with your credentials.
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
 ];
 
 /* ---------------- state ---------------- */
@@ -668,6 +673,11 @@ function friendlyAuthError(e){
   if (c==='auth/too-many-requests') return 'Too many attempts. Please wait a moment.';
   if (c==='auth/popup-closed-by-user') return 'Sign-in was cancelled.';
   if (c==='auth/network-request-failed') return 'Network error. Check your connection.';
+  if (c==='auth/operation-not-allowed') return 'Google sign-in is not enabled. Ask the admin to enable it in Firebase Console → Authentication → Sign-in method.';
+  if (c==='auth/unauthorized-domain') return 'This domain is not authorized. Add it in Firebase Console → Authentication → Settings → Authorized domains.';
+  if (c==='auth/internal-error') return 'Browser blocked sign-in storage. Allow cookies/site data for this site, or try Incognito.';
+  if (c==='auth/web-storage-unsupported') return 'Browser storage is blocked. Allow site data or try another browser.';
+  console.error('[KT Auth]', e);
   return e.message || 'Something went wrong. Please try again.';
 }
 async function signInGoogle(){
@@ -676,6 +686,7 @@ async function signInGoogle(){
   provider.setCustomParameters({ prompt:'select_account' });
   try { await auth.signInWithPopup(provider); }
   catch(e){
+    console.error('[KT Google]', e);
     if (e.code==='auth/popup-blocked' || e.code==='auth/cancelled-popup-request' || e.code==='auth/operation-not-supported-in-this-environment'){
       // popup blocked → fall back to full-page redirect (works everywhere, best for mobile)
       try { await auth.signInWithRedirect(provider); }
@@ -973,19 +984,30 @@ function setupPeer(){
     rtdb.ref(`rooms/${roomId}/signal/${currentUser.uid}/ice`).push(c.toJSON?c.toJSON():JSON.parse(JSON.stringify(c)));
   };
   pc.ontrack = e=>{
+    console.log('[KT] remote track received', e.track.kind);
     const el = $('remoteAudio');
     el.srcObject = e.streams[0];
-    el.play().catch(()=>{});
+    el.volume = 1;
+    el.muted = !spkOn;
+    const p = el.play();
+    if(p && p.catch) p.catch(()=>{
+      // autoplay blocked → unlock on next tap anywhere on call screen
+      toast('Tap the screen once to enable sound');
+      const unlock = ()=>{ el.play().catch(()=>{}); if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume(); document.removeEventListener('pointerdown',unlock); };
+      document.addEventListener('pointerdown', unlock);
+    });
     startRemoteAnalysis(e.streams[0]);
   };
   pc.onconnectionstatechange = ()=>{
     const s = pc.connectionState;
+    console.log('[KT] connectionState:', s);
     if (s==='connected'){ setCallStatus('connected'); }
     else if (s==='disconnected'){ setCallStatus('reconnecting','Reconnecting…'); }
     else if (s==='failed'){ setCallStatus('failed','Connection failed'); toast('Connection lost. Try NEXT.'); }
     else if (s==='closed'){ /* handled in cleanup */ }
   };
   pc.oniceconnectionstatechange = ()=>{
+    console.log('[KT] iceConnectionState:', pc.iceConnectionState);
     if(pc.iceConnectionState==='failed') toast('Network issue — trying to reconnect…');
   };
 }
@@ -1128,6 +1150,18 @@ async function enterRoom(rid, partner){
   startCallTimer();
   startStatsMonitor();
   startVuMeter();
+
+  // watchdog: if not connected within 20s, tell the user
+  setTimeout(()=>{
+    if(inCall && pc && pc.connectionState!=='connected'){
+      toast('Still connecting… if this takes too long, try NEXT.');
+    }
+  }, 20000);
+  setTimeout(()=>{
+    if(inCall && pc && pc.connectionState!=='connected'){
+      toast('Connection is slow — try NEXT or check your internet.');
+    }
+  }, 45000);
 }
 
 /* ---------------- CALL CONTROLS ---------------- */
@@ -1468,6 +1502,8 @@ auth.onAuthStateChanged(async user=>{
 /* resume audio context on first interaction (mobile autoplay policy) */
 document.addEventListener('pointerdown', ()=>{
   if(audioCtx&&audioCtx.state==='suspended') audioCtx.resume();
+  const ra = $('remoteAudio');
+  if(ra && ra.srcObject && ra.paused) ra.play().catch(()=>{});
 },{once:false});
 </script>
 </body>
