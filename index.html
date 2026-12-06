@@ -980,6 +980,7 @@ function setupPeer(){
   pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
   localStream.getTracks().forEach(t=>pc.addTrack(t, localStream));
   pc.onicecandidate = e=>{
+    console.log('[KT] ice candidate', e.candidate? 'found' : 'end');
     if(!e.candidate || !roomId) return;
     rtdb.ref(`rooms/${roomId}/signal/${currentUser.uid}/ice`).push(c.toJSON?c.toJSON():JSON.parse(JSON.stringify(c)));
   };
@@ -1001,7 +1002,7 @@ function setupPeer(){
   pc.onconnectionstatechange = ()=>{
     const s = pc.connectionState;
     console.log('[KT] connectionState:', s);
-    if (s==='connected'){ setCallStatus('connected'); }
+    if (s==='connected'){ setCallStatus('connected'); $('call-note').textContent='Say hello!'; $('partner-wait').style.display='none'; }
     else if (s==='disconnected'){ setCallStatus('reconnecting','Reconnecting…'); }
     else if (s==='failed'){ setCallStatus('failed','Connection failed'); toast('Connection lost. Try NEXT.'); }
     else if (s==='closed'){ /* handled in cleanup */ }
@@ -1033,6 +1034,8 @@ function attachSignalListeners(){
     try{
       if (v.offer && !gotOffer){
         gotOffer = true;
+        console.log('[KT] offer received from partner');
+        $('call-note').textContent = 'Connecting audio…';
         await pc.setRemoteDescription(new RTCSessionDescription({type:'offer', sdp:v.offer}));
         for(const c of pendingIce) await safeAddIce(c);
         pendingIce.length = 0;
@@ -1042,6 +1045,8 @@ function attachSignalListeners(){
       }
       if (v.answer && !gotAnswer){
         gotAnswer = true;
+        console.log('[KT] answer received from partner');
+        $('call-note').textContent = 'Securing connection…';
         await pc.setRemoteDescription(new RTCSessionDescription({type:'answer', sdp:v.answer}));
         for(const c of pendingIce) await safeAddIce(c);
         pendingIce.length = 0;
@@ -1078,6 +1083,8 @@ async function makeOffer(){
   if (offerSent || !pc) return;
   offerSent = true;
   try{
+    console.log('[KT] creating offer');
+    $('call-note').textContent = 'Starting call…';
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     await rtdb.ref(sigPath(currentUser.uid)+'/offer').set(offer.sdp);
