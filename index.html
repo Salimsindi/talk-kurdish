@@ -602,7 +602,8 @@ const ICE_SERVERS = [
   // at metered.ca and replace with your credentials.
   { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
   { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
 ];
 
 /* ---------------- state ---------------- */
@@ -977,7 +978,7 @@ async function cancelFinding(){
 
 /* ---------------- ROOM / WEBRTC ---------------- */
 function setupPeer(){
-  pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 10 });
   localStream.getTracks().forEach(t=>pc.addTrack(t, localStream));
   pc.onicecandidate = e=>{
     console.log('[KT] ice candidate', e.candidate? 'found' : 'end');
@@ -1004,12 +1005,15 @@ function setupPeer(){
     console.log('[KT] connectionState:', s);
     if (s==='connected'){ setCallStatus('connected'); $('call-note').textContent='Say hello!'; $('partner-wait').style.display='none'; }
     else if (s==='disconnected'){ setCallStatus('reconnecting','Reconnecting…'); }
-    else if (s==='failed'){ setCallStatus('failed','Connection failed'); toast('Connection lost. Try NEXT.'); }
+    else if (s==='failed'){ setCallStatus('failed','Connection failed'); requestIceRestart(); }
     else if (s==='closed'){ /* handled in cleanup */ }
   };
   pc.oniceconnectionstatechange = ()=>{
     console.log('[KT] iceConnectionState:', pc.iceConnectionState);
-    if(pc.iceConnectionState==='failed') toast('Network issue — trying to reconnect…');
+    if(pc.iceConnectionState==='failed'){ toast('Network issue — auto-reconnecting…'); requestIceRestart(); }
+    else if(pc.iceConnectionState==='disconnected'){
+      setTimeout(()=>{ if(inCall&&pc&&(pc.iceConnectionState==='disconnected'||pc.iceConnectionState==='failed')) requestIceRestart(); },6000);
+    }
   };
 }
 function setCallStatus(state, label){
@@ -1022,34 +1026,37 @@ function attachSignalListeners(){
   const myUid = currentUser.uid;
   const partnerPath = sigPath(partnerUid);
   const minePath = sigPath(myUid);
-  const pendingIce = [];
-  let gotOffer=false, gotAnswer=false;
 
   // clean my own signal node from any previous room, then announce readiness
   rtdb.ref(minePath).remove().finally(()=>markReady());
 
-  // partner offer / answer
+  // partner offer / answer / restart
   const off1 = rtdb.ref(partnerPath).on('value', async snap=>{
     const v = snap.val(); if(!v) return;
     try{
-      if (v.offer && !gotOffer){
-        gotOffer = true;
+      // partner asked for an ICE restart → caller re-offers
+      if (v.restart && v.restart !== lastRestartTs && isCaller){
+        lastRestartTs = v.restart;
+        setTimeout(doIceRestart, 300);
+      }
+      if (v.offer && !sigGotOffer){
+        sigGotOffer = true;
         console.log('[KT] offer received from partner');
         $('call-note').textContent = 'Connecting audio…';
         await pc.setRemoteDescription(new RTCSessionDescription({type:'offer', sdp:v.offer}));
-        for(const c of pendingIce) await safeAddIce(c);
-        pendingIce.length = 0;
+        for(const c of pendingIceList) await safeAddIce(c);
+        pendingIceList.length = 0;
         const ans = await pc.createAnswer();
         await pc.setLocalDescription(ans);
         await rtdb.ref(minePath+'/answer').set(ans.sdp);
       }
-      if (v.answer && !gotAnswer){
-        gotAnswer = true;
+      if (v.answer && !sigGotAnswer){
+        sigGotAnswer = true;
         console.log('[KT] answer received from partner');
         $('call-note').textContent = 'Securing connection…';
         await pc.setRemoteDescription(new RTCSessionDescription({type:'answer', sdp:v.answer}));
-        for(const c of pendingIce) await safeAddIce(c);
-        pendingIce.length = 0;
+        for(const c of pendingIceList) await safeAddIce(c);
+        pendingIceList.length = 0;
       }
     }catch(e){ console.error('signal desc error', e); toast('Connection error — try NEXT.'); }
   });
@@ -1058,7 +1065,7 @@ function attachSignalListeners(){
     const c = snap.val();
     if(!c) return;
     if (pc.remoteDescription){ await safeAddIce(c); }
-    else pendingIce.push(c);
+    else pendingIceList.push(c);
   });
   // partner ready flag (caller waits for this before offering)
   const off3 = rtdb.ref(partnerPath+'/ready').on('value', snap=>{
@@ -1073,6 +1080,7 @@ function attachSignalListeners(){
 
 }
 let offerSent=false;
+let sigGotOffer=false, sigGotAnswer=false, lastRestartTs=0, pendingIceList=[];
 function markReady(){
   rtdb.ref(sigPath(currentUser.uid)+'/ready').set(true).catch(()=>{});
 }
@@ -1092,9 +1100,32 @@ async function makeOffer(){
   }catch(e){ console.error(e); toast('Failed to start call — try NEXT.'); }
 }
 
+/* ---- ICE restart (self-healing) ---- */
+let lastIceRestart = 0;
+function requestIceRestart(){
+  if(!inCall || !roomId || !pc || leaving) return;
+  // reset own negotiation flags so a fresh offer/answer is accepted
+  sigGotOffer=false; sigGotAnswer=false; pendingIceList=[]; offerSent=false;
+  // tell partner (caller will see this and re-offer)
+  rtdb.ref(sigPath(currentUser.uid)+'/restart').set(Date.now()).catch(()=>{});
+  console.log('[KT] ICE restart requested');
+  setTimeout(doIceRestart, 4000);
+}
+function doIceRestart(){
+  if(!inCall || !roomId || !pc || leaving) return;
+  if(Date.now()-lastIceRestart < 8000) return;   // rate-limit restarts
+  lastIceRestart = Date.now();
+  if(!isCaller) return;                          // only caller re-offers
+  sigGotAnswer=false; offerSent=false;
+  console.log('[KT] ICE restart — re-offering');
+  $('call-note').textContent='Reconnecting…';
+  makeOffer();
+}
+
 async function enterRoom(rid, partner){
   roomId = rid; partnerUid = partner; offerSent=false; inCall=true; leaving=false;
   roomJoinedAt = Date.now();
+  sigGotOffer=false; sigGotAnswer=false; pendingIceList=[]; lastRestartTs=0; lastIceRestart=0;
   isCaller = currentUser.uid < partnerUid;
   showScreen('screen-call');
   setCallStatus('connecting');
